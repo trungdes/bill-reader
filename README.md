@@ -4,7 +4,8 @@ A web app for digitizing receipts and invoices. Users upload a photo or PDF, OCR
 key fields (merchant, date, total, currency), the user reviews and corrects them, and confirmed
 bills appear in bill history, a spending dashboard, and CSV export.
 
-> **Status:** early development. Only the local PostgreSQL database is set up so far.
+> **Status:** early development. All services start locally and respond to a health check;
+> no bill features yet.
 
 ## Architecture
 
@@ -25,8 +26,12 @@ database access, and calls the OCR service internally.
 ### Requirements
 
 - [Docker Desktop](https://www.docker.com/products/docker-desktop/)
+- [Node.js](https://nodejs.org/) 24 or newer
+- [Python](https://www.python.org/) 3.11 or newer
 
-### Setup
+Commands below are for Windows PowerShell and assume you start in the repository root.
+
+### Database setup
 
 1. Copy the example environment file and set your own password:
 
@@ -59,7 +64,46 @@ database access, and calls the OCR service internally.
    docker compose exec db psql -U your_user -d your_db -c "select 1"
    ```
 
+### Backend (Express + TypeScript)
+
+```powershell
+cd backend
+npm install
+npm run dev
+```
+
+Check: `Invoke-RestMethod http://localhost:3000/health` returns `status : ok`.
+Type check: `npm run typecheck`.
+
+### OCR service (FastAPI)
+
+```powershell
+cd ocr-service
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+fastapi dev app/main.py
+```
+
+Check: `Invoke-RestMethod http://localhost:8000/health` returns `status : ok`.
+Interactive API docs: <http://localhost:8000/docs>.
+
+### Frontend (React + Vite)
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+Open <http://localhost:5173>. Build and lint: `npm run build`, `npm run lint`.
+
+The frontend pins TypeScript 6.0 because `typescript-eslint` does not support TypeScript 7 yet.
+The backend uses TypeScript 7.
+
 ### Stopping
+
+Stop each dev server with `Ctrl+C`. Stop the database with:
 
 ```powershell
 docker compose down
@@ -75,9 +119,9 @@ This removes the container but keeps the data in the `pgdata` volume.
 | Service           | Port | Status      |
 |-------------------|------|-------------|
 | PostgreSQL        | 5432 | available   |
-| Express API       | 3000 | not started |
-| FastAPI OCR       | 8000 | not started |
-| Vite dev server   | 5173 | not started |
+| Express API       | 3000 | `/health` only |
+| FastAPI OCR       | 8000 | `/health` only |
+| Vite dev server   | 5173 | placeholder page |
 
 If port 5432 is already used on your machine, change the left side of the mapping in
 `docker-compose.yml` (for example `"5433:5432"`) and use the same port in `DATABASE_URL`.
