@@ -4,8 +4,8 @@ A web app for digitizing receipts and invoices. Users upload a photo or PDF, OCR
 key fields (merchant, date, total, currency), the user reviews and corrects them, and confirmed
 bills appear in bill history, a spending dashboard, and CSV export.
 
-> **Status:** early development. All services start locally and respond to a health check;
-> no bill features yet.
+> **Status:** early development. All services start locally and respond to a health check, and
+> the backend's database schema is managed with Prisma migrations. No bill features yet.
 
 ## Architecture
 
@@ -75,6 +75,27 @@ npm run dev
 Check: `Invoke-RestMethod http://localhost:3000/health` returns `status : ok`.
 Type check: `npm run typecheck`.
 
+#### Database migrations (Prisma)
+
+The database must be running (see [Database setup](#database-setup)). Run Prisma commands from
+inside `backend/`: `prisma7.config.ts` loads `DATABASE_URL` from the root `.env` using a path
+relative to the current folder.
+
+```powershell
+cd backend
+npx prisma migrate dev     # apply migrations in prisma/migrations
+npx prisma generate        # generate the Prisma Client into src/generated/prisma
+```
+
+After changing `prisma/schema.prisma`, create a new migration with a short name:
+
+```powershell
+npx prisma migrate dev --name describe_the_change
+```
+
+Migrations are committed to Git; the generated client is not. Prisma is pinned to 7.x;
+the `prisma@latest` update notice currently points to a Prisma 8 release candidate.
+
 ### OCR service (FastAPI)
 
 ```powershell
@@ -133,7 +154,7 @@ If port 5432 is already used on your machine, change the left side of the mappin
 | `POSTGRES_USER`     | Docker Compose    | Database user created on first start          |
 | `POSTGRES_PASSWORD` | Docker Compose    | Password for that user                        |
 | `POSTGRES_DB`       | Docker Compose    | Database created on first start               |
-| `DATABASE_URL`      | Backend (Prisma)  | Connection string built from the values above |
+| `DATABASE_URL`      | Backend (Prisma)  | Connection string built from the values above; must use the real password from `.env` |
 
 The three `POSTGRES_*` values only take effect the first time the volume is created. Changing
 them later does not change the existing database user or password.
