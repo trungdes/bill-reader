@@ -8,6 +8,7 @@ erDiagram
   User ||--o{ Bill : "owns (Cascade)"
   Bill ||--o{ BillItem : "contains (Cascade)"
   Category |o--o{ Bill : "classifies (SetNull)"
+  User ||--o{ Session : "logs in (Cascade)"
   User {
     uuid id PK
     string email UK
@@ -40,6 +41,13 @@ erDiagram
     int id PK
     string name UK
   }
+  Session {
+    uuid id PK
+    uuid userId FK
+    string tokenHash UK "SHA-256 of cookie token"
+    timestamp expiresAt
+    timestamp createdAt
+  }
 ```
 
 `BillStatus`: `PROCESSING`, `REVIEW_REQUIRED`, `CONFIRMED`, `FAILED`.
@@ -60,4 +68,9 @@ erDiagram
   deleting a category sets `categoryId` to null on affected bills.
 - **Indexes:** `Bill(userId, billDate)` for listing and monthly summaries; `BillItem(billId)`
   because PostgreSQL does not index foreign keys automatically.
+- **Sessions are stored in the database.** The browser holds a random token in an httpOnly
+  cookie; the table stores only its SHA-256 hash, so a leaked database cannot be used to log in.
+  Logout deletes the row, which revokes the token at once. `Session(userId)` is indexed;
+  deleting a user deletes their sessions. Expired rows are ignored on read (cleanup job: TODO).
+- **Passwords** are stored as `scrypt$N$r$p$salt$hash`, never in plain text.
 - `id` defaults (`uuid()`) and `updatedAt` are filled by Prisma Client, not by PostgreSQL.

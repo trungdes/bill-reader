@@ -1,11 +1,16 @@
+import cookieParser from "cookie-parser";
 import express from "express";
 import { prisma } from "./db.ts";
 import { errorHandler, notFound } from "./middleware/error-handler.ts";
+import { authRouter } from "./routes/auth.ts";
 
 const app = express();
 
-// Parse JSON request bodies (default size limit: 100 kB).
+// Parse JSON request bodies (default size limit: 100 kB) and cookies.
 app.use(express.json());
+app.use(cookieParser());
+
+app.use("/api/auth", authRouter);
 
 app.get("/health", (_req, res) => {
   res.json({ status: "ok" });
