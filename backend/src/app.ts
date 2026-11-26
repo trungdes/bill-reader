@@ -3,6 +3,7 @@ import express from "express";
 import { prisma } from "./db.ts";
 import { errorHandler, notFound } from "./middleware/error-handler.ts";
 import { authRouter } from "./routes/auth.ts";
+import { billsRouter } from "./routes/bills.ts";
 
 const app = express();
 
@@ -11,6 +12,7 @@ app.use(express.json());
 app.use(cookieParser());
 
 app.use("/api/auth", authRouter);
+app.use("/api/bills", billsRouter);
 
 app.get("/health", (_req, res) => {
   res.json({ status: "ok" });
