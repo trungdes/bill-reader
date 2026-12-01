@@ -75,3 +75,58 @@ Findings:
   review screen. Totals and dates, the fields the dashboard depends on, are not affected.
 - Option if this is not good enough: a Vietnamese-specific recognizer such as VietOCR on top
   of PaddleOCR's text detection. It adds PyTorch (a large dependency); not adopted for now.
+
+## Parser evaluation (total amount)
+
+Run on 2026-12-01 with PaddleOCR `PP-OCRv6_medium` and the rule-based parser in
+`ocr-service/app/parser.py`. Only the total is measured: CORD ground truth has no merchant name
+or date. A total counts as correct when it equals the ground-truth amount exactly.
+
+| Set | Receipts with a total | Correct | No total suggested | Wrong total |
+|---|---|---|---|---|
+| Development (CORD test 0-29), used to write the rules | 29 | 27 (93.1%) | 1 | 1 |
+| **Held-out (CORD test 30-99), run once after the rules were final** | **66** | **47 (71.2%)** | **13** | **6** |
+
+The held-out result is the one to quote. The gap to the development set shows the rules fit
+the receipts they were written on better than new ones.
+
+Main causes on the held-out set (from reading the misses, not counted exactly):
+
+- Receipts whose only total line is "Subtotal" (no separate "Total"): excluded by design.
+- Labels and amounts in columns: one row `SUBTOTAL CASH TOTAL`, the amounts on the next row.
+- The wrong number picked on the total row (`Grand Total 140,063 0` gave `0`).
+- A "Total" row without an amount, followed by a cash row (`Pay Cash 50,000`).
+- OCR splitting one amount into two (`680,500` read as `680 0,500`).
+
+Run: `python eval/evaluate_parser.py 30 100` from `ocr-service/`.
+
+## Poor photos
+
+Run on 2026-12-01: degraded copies of held-out receipts 30-49 (18 with a total), made by
+`ocr-service/eval/robustness.py`.
+
+| Variant | Correct | No total suggested | Wrong total |
+|---|---|---|---|
+| Clean (unchanged) | 16/18 | 2 | 0 |
+| Blurry (Gaussian blur, radius 2) | 14/18 | 3 | 1 |
+| Low contrast (40%) | 16/18 | 2 | 0 |
+| Rotated 8 degrees | **2/18** | 12 | 4 |
+| Cropped (bottom 35% missing) | 6/18 | 12 | 0 |
+
+Findings:
+
+- Blur and low contrast cost little.
+- **Rotation is the main weakness.** The likely cause is row grouping: on a tilted photo the
+  label and the amount of one printed row are at different heights, so they are not joined.
+  Not yet confirmed.
+- Cropped receipts: no wrong totals. When the total is not in the photo, the parser suggests
+  nothing instead of guessing, which is the intended behavior.
+
+## Next improvements (not done)
+
+Any change must be measured on new receipts (for example the CORD validation split), not on
+the held-out set above, which has now been used.
+
+1. Straighten tilted photos (deskew) or group rows along the text slope.
+2. Use "Subtotal" as the total when no other total row exists.
+3. Handle label rows followed by a row of amounts.
