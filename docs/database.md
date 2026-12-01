@@ -33,6 +33,7 @@ erDiagram
     uuid id PK
     uuid billId FK
     string itemName
+    int position "order on the receipt"
     decimal quantity "10,3 nullable"
     decimal unitPrice "14,2 nullable"
     decimal lineTotal "14,2 nullable"

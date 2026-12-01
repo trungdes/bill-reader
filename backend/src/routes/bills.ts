@@ -52,7 +52,12 @@ const billSchema = z.object({
 const billUpdateSchema = billSchema.partial();
 
 const listInclude = { category: { select: { id: true, name: true } } } as const;
-const detailInclude = { ...listInclude, items: { orderBy: { id: "asc" } } } as const;
+const detailInclude = { ...listInclude, items: { orderBy: { position: "asc" } } } as const;
+
+// Items keep the order the user entered them in.
+function withPositions<T>(items: T[]) {
+  return items.map((item, position) => ({ ...item, position }));
+}
 
 // Response shape: hide `userId` and the internal file name, send `billDate` as "YYYY-MM-DD".
 function toApi<T extends { userId: string; billDate: Date | null; imageKey: string | null }>(
@@ -101,7 +106,7 @@ billsRouter.post("/", async (req, res) => {
         userId: req.user!.id,
         // Reviewed data from the user: this endpoint never stores unreviewed OCR output.
         status: "CONFIRMED",
-        items: items ? { create: items } : undefined,
+        items: items ? { create: withPositions(items) } : undefined,
       },
       include: detailInclude,
     });
@@ -183,7 +188,7 @@ billsRouter.post("/:id/confirm", async (req, res) => {
       data: {
         ...data,
         status: "CONFIRMED",
-        items: { deleteMany: {}, create: items ?? [] },
+        items: { deleteMany: {}, create: withPositions(items ?? []) },
       },
       include: detailInclude,
     });
@@ -225,7 +230,7 @@ billsRouter.patch("/:id", async (req, res) => {
       where: { id: req.params.id, userId: req.user!.id },
       data: {
         ...data,
-        items: items ? { deleteMany: {}, create: items } : undefined,
+        items: items ? { deleteMany: {}, create: withPositions(items) } : undefined,
       },
       include: detailInclude,
     });

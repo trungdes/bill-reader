@@ -58,6 +58,9 @@ model BillItem {
   billId    String
   bill      Bill     @relation(fields: [billId], references: [id], onDelete: Cascade)
   itemName  String
+  // Order of the item on the receipt (0, 1, 2, ...). Ids are random UUIDs, so they cannot
+  // keep the order.
+  position  Int      @default(0)
   quantity  Decimal? @db.Decimal(10, 3)
   unitPrice Decimal? @db.Decimal(14, 2)
   lineTotal Decimal? @db.Decimal(14, 2)

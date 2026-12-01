@@ -128,6 +128,31 @@ describe("bills", () => {
     );
   });
 
+  test("items keep the order they were sent in", async () => {
+    const user = await registerUser();
+    // Six items: a random order would match by chance only once in 720 runs.
+    const names = ["Pho", "Iced tea", "Quay", "Spring rolls", "Water", "Dessert"];
+    const bill = await createBill(user.cookie, {
+      ...validBill,
+      items: names.map((itemName) => ({ itemName })),
+    });
+    const read = await call("GET", `/api/bills/${bill.id}`, { cookie: user.cookie });
+    assert.deepEqual(
+      read.body.items.map((i: { itemName: string }) => i.itemName),
+      names,
+    );
+
+    const reversed = [...names].reverse();
+    const patched = await call("PATCH", `/api/bills/${bill.id}`, {
+      cookie: user.cookie,
+      body: { items: reversed.map((itemName) => ({ itemName })) },
+    });
+    assert.deepEqual(
+      patched.body.items.map((i: { itemName: string }) => i.itemName),
+      reversed,
+    );
+  });
+
   test("delete removes the bill, then it is 404", async () => {
     const user = await registerUser();
     const bill = await createBill(user.cookie);
