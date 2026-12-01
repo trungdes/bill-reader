@@ -75,6 +75,18 @@ npm run dev
 Check: `Invoke-RestMethod http://localhost:3000/health` returns `status : ok`.
 Type check: `npm run typecheck`.
 
+#### API tests
+
+```powershell
+cd backend
+npm test
+```
+
+Tests use Node's built-in test runner and send real HTTP requests to the app. They run against a
+separate database, `<POSTGRES_DB>_test` in the same PostgreSQL container: on each run it is
+created if missing, migrated, and its user data is emptied. Development data is never touched.
+The database container must be running.
+
 #### Database migrations (Prisma)
 
 The database must be running (see [Database setup](#database-setup)). Run Prisma commands from

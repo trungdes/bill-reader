@@ -3,8 +3,9 @@
   "version": "1.0.0",
   "description": "",
   "scripts": {
-    "dev": "node --env-file=../.env --watch src/app.ts",
-    "typecheck": "tsc --noEmit"
+    "dev": "node --env-file=../.env --watch src/server.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --env-file=../.env --import ./test/setup.ts --test --test-isolation=none --test-force-exit test/*.test.ts"
   },
   "keywords": [],
   "author": "",
