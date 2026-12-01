@@ -6,7 +6,7 @@ import { app } from "../src/app.ts";
 // One server on a random free port for the whole test run.
 const server = app.listen(0);
 await once(server, "listening");
-const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+export const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
 type CallOptions = { body?: unknown; cookie?: string };
 

@@ -64,7 +64,8 @@ DATE_YMD = re.compile(r"\b(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})\b")
 DATE_DMY = re.compile(r"\b(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})\b")
 CURRENCY_PATTERNS = [  # checked in order; first match wins
     ("VND", re.compile(r"\bVN[DĐ]\b|₫|\d\s?đ", re.IGNORECASE)),
-    ("USD", re.compile(r"\bUSD\b|\$")),
+    # "$" only next to a number: OCR sometimes misreads a stray mark as "$" ("TOTAL DISC $").
+    ("USD", re.compile(r"\bUSD\b|\$\s?\d|\d\s?\$")),
     ("EUR", re.compile(r"\bEUR\b|€")),
     ("IDR", re.compile(r"\bIDR\b|\bRp\.?\s?\d")),
 ]

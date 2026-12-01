@@ -88,6 +88,12 @@ def test_usd_receipt_with_decimals():
     }
 
 
+def test_stray_dollar_sign_is_not_a_currency():
+    # Real OCR output from a CORD (Indonesian) receipt.
+    lines = [row("TOTAL DISC $", 0), row("TOTAL 60.000", 40)]
+    assert parse(lines)["currency"] is None
+
+
 def test_amount_formats():
     assert parse_amount("60.000") == 60000
     assert parse_amount("1.234.567") == 1234567

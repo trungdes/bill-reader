@@ -1,6 +1,13 @@
 // Loaded with `--import` before any test file. Points the app at a separate test database,
 // so tests never touch development data, then applies migrations and empties user data.
 import { execSync } from "node:child_process";
+import { rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+// Uploaded test files go to a temporary folder, emptied on each run.
+process.env.UPLOAD_DIR = path.join(tmpdir(), "bill-reader-test-uploads");
+rmSync(process.env.UPLOAD_DIR, { recursive: true, force: true });
 
 const url = new URL(process.env.DATABASE_URL ?? "");
 if (!url.pathname.endsWith("_test")) {

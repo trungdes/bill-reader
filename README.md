@@ -75,6 +75,20 @@ npm run dev
 Check: `Invoke-RestMethod http://localhost:3000/health` returns `status : ok`.
 Type check: `npm run typecheck`.
 
+#### Receipt upload
+
+`POST /api/bills/upload` takes the raw file as the request body (JPG, PNG or PDF, max 10 MB;
+the type is checked from the file content). The backend saves it in `backend/uploads/`
+(git-ignored, never served publicly), sends it to the OCR service and creates a draft bill:
+
+- `REVIEW_REQUIRED` with the suggested fields when OCR worked,
+- `FAILED` with empty fields when the OCR service is down or returns an error.
+
+The user reviews the draft and sends the corrected values to `POST /api/bills/:id/confirm`
+(same body as `POST /api/bills`); only then does the bill become `CONFIRMED`.
+`GET /api/bills/:id/file` returns the original file to its owner. Start the OCR service first
+for real suggestions.
+
 #### API tests
 
 ```powershell
@@ -82,9 +96,11 @@ cd backend
 npm test
 ```
 
-Tests use Node's built-in test runner and send real HTTP requests to the app. They run against a
-separate database, `<POSTGRES_DB>_test` in the same PostgreSQL container: on each run it is
-created if missing, migrated, and its user data is emptied. Development data is never touched.
+Tests use Node's built-in test runner and send real HTTP requests to the app. The OCR service
+is replaced by a small fake server, so it does not need to run. Tests use a separate database,
+`<POSTGRES_DB>_test` in the same PostgreSQL container: on each run it is created if missing,
+migrated, and its user data is emptied. Uploaded test files go to a temporary folder.
+Development data is never touched.
 The database container must be running.
 
 #### Database migrations (Prisma)
@@ -203,6 +219,7 @@ If port 5432 is already used on your machine, change the left side of the mappin
 | `POSTGRES_PASSWORD` | Docker Compose    | Password for that user                        |
 | `POSTGRES_DB`       | Docker Compose    | Database created on first start               |
 | `DATABASE_URL`      | Backend (Prisma)  | Connection string built from the values above; must use the real password from `.env` |
+| `OCR_SERVICE_URL`   | Backend           | Optional. Base URL of the OCR service; default `http://localhost:8000` |
 
 The three `POSTGRES_*` values only take effect the first time the volume is created. Changing
 them later does not change the existing database user or password.

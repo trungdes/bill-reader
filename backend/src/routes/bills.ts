@@ -1,8 +1,17 @@
-import { Router } from "express";
+import express, { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../db.ts";
 import { Prisma } from "../generated/prisma/client.ts";
 import { HttpError } from "../lib/http-error.ts";
+import { runOcr } from "../lib/ocr.ts";
+import {
+  detectFileType,
+  MAX_UPLOAD_BYTES,
+  mimeType,
+  removeUpload,
+  saveUpload,
+  uploadPath,
+} from "../lib/uploads.ts";
 import { requireAuth } from "../middleware/require-auth.ts";
 
 // Money and quantities travel as strings ("125000.00"), never JSON numbers: JSON numbers are
@@ -45,10 +54,22 @@ const billUpdateSchema = billSchema.partial();
 const listInclude = { category: { select: { id: true, name: true } } } as const;
 const detailInclude = { ...listInclude, items: { orderBy: { id: "asc" } } } as const;
 
-// Response shape: hide `userId`, send `billDate` as "YYYY-MM-DD".
-function toApi<T extends { userId: string; billDate: Date | null }>(bill: T) {
-  const { userId: _userId, billDate, ...rest } = bill;
-  return { ...rest, billDate: billDate ? billDate.toISOString().slice(0, 10) : null };
+// Response shape: hide `userId` and the internal file name, send `billDate` as "YYYY-MM-DD".
+function toApi<T extends { userId: string; billDate: Date | null; imageKey: string | null }>(
+  bill: T,
+) {
+  const { userId: _userId, imageKey, billDate, ...rest } = bill;
+  return {
+    ...rest,
+    billDate: billDate ? billDate.toISOString().slice(0, 10) : null,
+    hasFile: imageKey !== null,
+  };
+}
+
+// OCR suggestions pass the same validation as user input; an invalid value becomes null.
+function suggest<T>(schema: z.ZodType<T>, value: unknown): T | null {
+  const result = schema.safeParse(value);
+  return result.success ? result.data : null;
 }
 
 // Prisma error codes: P2025 = record to update not found, P2003 = foreign key failed.
@@ -93,6 +114,97 @@ billsRouter.post("/", async (req, res) => {
   }
 });
 
+// Upload a receipt: the body is the raw file (JPG, PNG or PDF, max 10 MB). The file is saved,
+// sent to the OCR service, and a draft bill is created from the suggested fields.
+// The draft only becomes a real bill through POST /:id/confirm.
+billsRouter.post(
+  "/upload",
+  express.raw({ type: () => true, limit: MAX_UPLOAD_BYTES }), // larger bodies get 413
+  async (req, res) => {
+    const data: unknown = req.body;
+    const fileType = Buffer.isBuffer(data) ? detectFileType(data) : null;
+    if (!Buffer.isBuffer(data) || !fileType) {
+      throw new HttpError(415, "Only JPG, PNG and PDF files are supported");
+    }
+
+    const imageKey = await saveUpload(data, fileType.ext);
+    const ocr = await runOcr(data); // null if the OCR service is unavailable
+    const fields = ocr?.fields;
+    try {
+      const bill = await prisma.bill.create({
+        data: {
+          userId: req.user!.id,
+          imageKey,
+          status: ocr ? "REVIEW_REQUIRED" : "FAILED",
+          merchantName: suggest(billSchema.shape.merchantName, fields?.merchantName),
+          billDate: suggest(billSchema.shape.billDate, fields?.billDate),
+          totalAmount: suggest(billSchema.shape.totalAmount, fields?.totalAmount),
+          currency: suggest(billSchema.shape.currency, fields?.currency),
+        },
+        include: detailInclude,
+      });
+      res.status(201).json({ ...toApi(bill), parseStatus: ocr?.parseStatus ?? null });
+    } catch (err) {
+      await removeUpload(imageKey); // no bill row, so do not keep the file either
+      throw err;
+    }
+  },
+);
+
+// Download the original receipt (for the review screen). Same ownership rule as everything else.
+billsRouter.get("/:id/file", async (req, res, next) => {
+  const bill = await prisma.bill.findFirst({
+    where: { id: req.params.id, userId: req.user!.id },
+    select: { imageKey: true },
+  });
+  if (!bill?.imageKey) {
+    throw new HttpError(404, "File not found");
+  }
+  res.type(mimeType(bill.imageKey));
+  res.set("X-Content-Type-Options", "nosniff"); // the browser must not guess another type
+  res.sendFile(uploadPath(bill.imageKey), (err) => {
+    if (err) next(new HttpError(404, "File not found"));
+  });
+});
+
+// Turn a reviewed draft into a confirmed bill. The body is the same as POST /api/bills: the
+// user's reviewed values, validated like manual input. This is the only way an OCR draft
+// becomes data that the dashboard and export use.
+billsRouter.post("/:id/confirm", async (req, res) => {
+  const { items, ...data } = billSchema.parse(req.body);
+  try {
+    const bill = await prisma.bill.update({
+      // Only the owner's drafts match; a confirmed bill cannot be confirmed again.
+      where: {
+        id: req.params.id,
+        userId: req.user!.id,
+        status: { in: ["REVIEW_REQUIRED", "FAILED"] },
+      },
+      data: {
+        ...data,
+        status: "CONFIRMED",
+        items: { deleteMany: {}, create: items ?? [] },
+      },
+      include: detailInclude,
+    });
+    res.json(toApi(bill));
+  } catch (err) {
+    if (isPrismaError(err, "P2025")) {
+      const exists = await prisma.bill.findFirst({
+        where: { id: req.params.id, userId: req.user!.id },
+        select: { id: true },
+      });
+      throw exists
+        ? new HttpError(409, "Bill is already confirmed")
+        : new HttpError(404, "Bill not found");
+    }
+    if (isPrismaError(err, "P2003")) {
+      throw new HttpError(400, "Unknown category");
+    }
+    throw err;
+  }
+});
+
 billsRouter.get("/:id", async (req, res) => {
   const bill = await prisma.bill.findFirst({
     where: { id: req.params.id, userId: req.user!.id },
@@ -130,11 +242,20 @@ billsRouter.patch("/:id", async (req, res) => {
 });
 
 billsRouter.delete("/:id", async (req, res) => {
-  const { count } = await prisma.bill.deleteMany({
-    where: { id: req.params.id, userId: req.user!.id },
-  });
-  if (count === 0) {
-    throw new HttpError(404, "Bill not found");
+  let bill;
+  try {
+    bill = await prisma.bill.delete({
+      where: { id: req.params.id, userId: req.user!.id },
+      select: { imageKey: true },
+    });
+  } catch (err) {
+    if (isPrismaError(err, "P2025")) {
+      throw new HttpError(404, "Bill not found");
+    }
+    throw err;
+  }
+  if (bill.imageKey) {
+    await removeUpload(bill.imageKey);
   }
   res.status(204).end();
 });
