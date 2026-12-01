@@ -54,6 +54,8 @@ def test_reads_text_from_png(client):
     body = response.json()
     assert body["pages"] == 1
     assert "125.000" in texts(response)
+    assert body["fields"]["totalAmount"] == "125000"
+    assert body["parseStatus"] == "partial"  # no date or currency on this image
     line = body["lines"][0]
     assert 0 <= line["confidence"] <= 1
     assert line["page"] == 1
@@ -78,6 +80,7 @@ def test_blank_image_returns_no_lines(client):
     response = client.post("/ocr", content=to_bytes(blank, "PNG"))
     assert response.status_code == 200
     assert response.json()["lines"] == []
+    assert response.json()["parseStatus"] == "no_text"
 
 
 def test_rejects_unsupported_type(client):

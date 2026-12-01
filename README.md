@@ -125,11 +125,20 @@ Startup takes several seconds because the PaddleOCR models are loaded once. The 
 downloads the models (several hundred MB) into `%USERPROFILE%\.paddlex`.
 
 `POST /ocr` is internal (only the backend calls it). The request body is the raw JPG, PNG or
-PDF file (max 10 MB, PDFs: first 5 pages). The response lists the recognized lines:
+PDF file (max 10 MB, PDFs: first 5 pages). The response lists the recognized lines and the
+fields suggested by the rule-based parser (`app/parser.py`); any field can be `null`:
 
 ```json
-{ "pages": 1, "lines": [{ "text": "60.000", "confidence": 0.9951, "page": 1, "box": [315, 579, 365, 605] }] }
+{
+  "pages": 1,
+  "lines": [{ "text": "60.000", "confidence": 0.9951, "page": 1, "box": [315, 579, 365, 605] }],
+  "fields": { "merchantName": "Circle K", "billDate": "2026-11-20", "totalAmount": "60000", "currency": "VND" },
+  "parseStatus": "partial"
+}
 ```
+
+`parseStatus` is `complete` (all four fields found), `partial`, or `no_text`. The fields are
+suggestions: the user reviews them before a bill is saved.
 
 Errors: `413` file too large, `415` not a JPG/PNG/PDF (checked by file content, not name),
 `422` file cannot be decoded. No text found returns `200` with an empty `lines` list.

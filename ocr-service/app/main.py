@@ -5,6 +5,7 @@ from fastapi import FastAPI, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
 
 from app.ocr import OcrEngine, UnreadableFileError
+from app.parser import parse, parse_status
 
 MAX_BYTES = 10 * 1024 * 1024  # 10 MB, same limit the backend upload will use
 
@@ -59,4 +60,11 @@ async def ocr(request: Request):
         raise HTTPException(422, str(err)) from err
 
     # No text found is not an error: the user can still fill in the fields by hand.
-    return {"pages": pages, "lines": [asdict(line) for line in lines]}
+    # `fields` are suggestions only; any of them may be null.
+    fields = parse(lines)
+    return {
+        "pages": pages,
+        "lines": [asdict(line) for line in lines],
+        "fields": fields,
+        "parseStatus": parse_status(lines, fields),
+    }
