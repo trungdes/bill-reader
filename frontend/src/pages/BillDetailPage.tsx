@@ -123,7 +123,16 @@ function BillDetail({ bill }: { bill: Bill }) {
             </table>
           )}
 
-          <div className="mt-10 border-t border-line pt-6">
+          <div className="mt-10 flex flex-wrap items-center gap-6 border-t border-line pt-6">
+            {isDraft(bill.status) ? (
+              <Link to={`/bills/${bill.id}/review`} className="btn-primary">
+                Check and confirm
+              </Link>
+            ) : (
+              <Link to={`/bills/${bill.id}/edit`} className="link text-sm">
+                Edit bill
+              </Link>
+            )}
             <button
               type="button"
               onClick={handleDelete}
@@ -133,7 +142,7 @@ function BillDetail({ bill }: { bill: Bill }) {
               {deleting ? "Deleting…" : "Delete bill"}
             </button>
             {deleteError && (
-              <p role="alert" className="mt-2 text-sm text-error">
+              <p role="alert" className="w-full text-sm text-error">
                 {deleteError}
               </p>
             )}

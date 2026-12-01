@@ -11,9 +11,14 @@ export function BillsPage() {
     <>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-2xl font-semibold tracking-tight">Bills</h1>
-        <Link to="/upload" className="btn-primary">
-          Upload receipt
-        </Link>
+        <div className="flex items-center gap-6">
+          <Link to="/bills/new" className="link text-sm">
+            Add a bill by hand
+          </Link>
+          <Link to="/upload" className="btn-primary">
+            Upload receipt
+          </Link>
+        </div>
       </div>
 
       {loading && <p className="mt-8 text-muted">Loading your bills…</p>}
@@ -75,7 +80,7 @@ function BillList({ bills }: { bills: Bill[] }) {
       {bills.map((bill) => (
         <li key={bill.id}>
           <Link
-            to={`/bills/${bill.id}`}
+            to={isDraft(bill.status) ? `/bills/${bill.id}/review` : `/bills/${bill.id}`}
             className="grid grid-cols-[1fr_auto] items-baseline gap-x-6 gap-y-0.5 px-4 py-3 hover:bg-paper sm:grid-cols-[7.5rem_1fr_10rem_10rem]"
           >
             <span className="flex min-w-0 items-baseline gap-2 font-medium sm:col-start-2 sm:row-start-1">
