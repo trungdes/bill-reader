@@ -4,6 +4,7 @@ import { Layout } from "./components/Layout.tsx";
 import { AuthPage } from "./pages/AuthPage.tsx";
 import { BillDetailPage } from "./pages/BillDetailPage.tsx";
 import { BillsPage } from "./pages/BillsPage.tsx";
+import { UploadPage } from "./pages/UploadPage.tsx";
 
 export default function App() {
   return (
@@ -21,6 +22,7 @@ export default function App() {
           >
             <Route path="/bills" element={<BillsPage />} />
             <Route path="/bills/:id" element={<BillDetailPage />} />
+            <Route path="/upload" element={<UploadPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/bills" replace />} />
         </Routes>
