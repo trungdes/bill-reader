@@ -121,6 +121,33 @@ fastapi dev app/main.py
 Check: `Invoke-RestMethod http://localhost:8000/health` returns `status : ok`.
 Interactive API docs: <http://localhost:8000/docs>.
 
+Startup takes several seconds because the PaddleOCR models are loaded once. The first run
+downloads the models (several hundred MB) into `%USERPROFILE%\.paddlex`.
+
+`POST /ocr` is internal (only the backend calls it). The request body is the raw JPG, PNG or
+PDF file (max 10 MB, PDFs: first 5 pages). The response lists the recognized lines:
+
+```json
+{ "pages": 1, "lines": [{ "text": "60.000", "confidence": 0.9951, "page": 1, "box": [315, 579, 365, 605] }] }
+```
+
+Errors: `413` file too large, `415` not a JPG/PNG/PDF (checked by file content, not name),
+`422` file cannot be decoded. No text found returns `200` with an empty `lines` list.
+
+Try it with a receipt image:
+
+```powershell
+Invoke-RestMethod -Method Post -Uri http://localhost:8000/ocr -InFile .\receipt.jpg
+```
+
+Run the tests (about 20 seconds; they load the models):
+
+```powershell
+python -m pytest
+```
+
+OCR engine choice and measured results: [docs/ocr-evaluation.md](docs/ocr-evaluation.md).
+
 ### Frontend (React + Vite)
 
 ```powershell

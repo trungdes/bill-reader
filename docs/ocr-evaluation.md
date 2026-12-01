@@ -49,6 +49,29 @@ Notes:
 - About 11 seconds per image on this CPU is acceptable if the frontend shows a processing
   state. `PP-OCRv5_mobile` is the fallback if speed becomes a problem (about 4 seconds, total
   found on 25 of 29).
-- Not yet checked: Vietnamese text with diacritics. Test on Vietnamese receipts before building
-  the parser; PaddleOCR's Latin-script recognition model may be needed.
+- Vietnamese: see the check below. Amounts and dates are read correctly; many accented
+  Vietnamese vowels are not.
 - `pytesseract` stays in `requirements.txt` only so this comparison can be re-run.
+
+## Vietnamese text check
+
+Run on 2026-12-01 with one synthetic image: five receipt lines in Arial 36 px, black on white
+(an easy case; real photos will be harder). Detection model: `PP-OCRv6_medium_det`.
+
+| Input | `PP-OCRv6_medium_rec` (`lang="en"` and `lang="vi"`) | `latin_PP-OCRv5_mobile_rec` | `PP-OCRv5_server_rec` |
+|---|---|---|---|
+| CỬA HÀNG TIỆN LỢI ĐẤT VIỆT | CA HÀNG TIĘN LI ĐÁT VIT | CA HÀNG TIN LI ĐT VIT | Cu'A HANG TIEN LoI DÁT vIET |
+| Bánh mì thịt nướng | Bánh mì tht nưng | Bánh mì tht nưng | Bánh mì thit nuóng |
+| Tổng cộng: | Tồng cng: | Tng cng: | Töng công: |
+| 80.000đ | 80.000đ | 80.000đ | 80.000d |
+| Ngày: 01/12/2026 | Ngày: 01/12/2026 | Ngày: 01/12/2026 | Ngay: 01/12/2026 |
+
+Findings:
+
+- All tried models read the amounts and the date correctly.
+- None reads all accented vowels: many (ử, ợ, ệ, ấ, ộ, ị, ớ) are dropped or lose a mark.
+  Vowels with one tone mark (à, á, ì, â) mostly survive. `lang="vi"` selects the same model as `lang="en"`.
+- Impact: merchant names and item names in Vietnamese will often need correction in the
+  review screen. Totals and dates, the fields the dashboard depends on, are not affected.
+- Option if this is not good enough: a Vietnamese-specific recognizer such as VietOCR on top
+  of PaddleOCR's text detection. It adds PyTorch (a large dependency); not adopted for now.
