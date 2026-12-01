@@ -3,6 +3,34 @@
 
 export type User = { id: string; email: string; createdAt: string };
 
+// REVIEW_REQUIRED and FAILED bills are OCR drafts: not counted until the user confirms them.
+export type BillStatus = "PROCESSING" | "REVIEW_REQUIRED" | "CONFIRMED" | "FAILED";
+
+// Money and quantities are strings ("125000.50"), as the API sends them, so no float rounding
+// happens before the value is shown or sent back.
+export type BillItem = {
+  id: string;
+  itemName: string;
+  quantity: string | null;
+  unitPrice: string | null;
+  lineTotal: string | null;
+};
+
+export type Bill = {
+  id: string;
+  merchantName: string | null;
+  billDate: string | null; // "YYYY-MM-DD"
+  totalAmount: string | null;
+  currency: string | null;
+  status: BillStatus;
+  categoryId: number | null;
+  category: { id: number; name: string } | null;
+  hasFile: boolean;
+  createdAt: string;
+  updatedAt: string;
+  items?: BillItem[]; // only in the detail response
+};
+
 export class ApiError extends Error {
   status: number;
   // Per-field messages from a 400 validation error, e.g. { email: ["Invalid email address"] }.
