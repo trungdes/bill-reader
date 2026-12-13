@@ -112,7 +112,13 @@ function FilterBar({ params, onApply }: FilterBarProps) {
       </label>
       <label className={label}>
         Category
-        <select name="categoryId" defaultValue={params.get("categoryId") ?? ""} className="input mt-1">
+        {/* Remounted once the categories arrive: a default value only sticks when its option exists. */}
+        <select
+          key={categories.data ? "loaded" : "loading"}
+          name="categoryId"
+          defaultValue={params.get("categoryId") ?? ""}
+          className="input mt-1"
+        >
           <option value="">All</option>
           {categories.data?.map((category) => (
             <option key={category.id} value={category.id}>
