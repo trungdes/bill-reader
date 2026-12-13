@@ -134,7 +134,11 @@ export function UploadPage() {
           )}
           <div className="min-w-0">
             <p className="truncate font-medium">{file.name}</p>
-            <p className="text-sm text-muted">{(file.size / 1024 / 1024).toFixed(1)} MB</p>
+            <p className="text-sm text-muted">
+              {file.size < 1024 * 1024
+                ? `${Math.ceil(file.size / 1024)} KB`
+                : `${(file.size / 1024 / 1024).toFixed(1)} MB`}
+            </p>
             <button
               type="button"
               onClick={handleUpload}
