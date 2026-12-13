@@ -7,5 +7,43 @@ services:
       POSTGRES_DB: ${POSTGRES_DB}
     ports: ["127.0.0.1:5432:5432"]
     volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 2s
+      retries: 30
+
+  # The services below start only with the "app" profile:
+  #   docker compose --profile app up --build
+  # Plain `docker compose up -d` still starts only the database, for local development.
+
+  ocr:
+    profiles: ["app"]
+    build: ./ocr-service
+    # No published port: only the backend reaches it, inside the Compose network.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      retries: 30
+
+  backend:
+    profiles: ["app"]
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      OCR_SERVICE_URL: http://ocr:8000
+      # NODE_ENV=production would make the session cookie Secure (HTTPS only). Set it when the
+      # app runs behind HTTPS; this local setup uses plain HTTP.
+    volumes: [uploads:/data/uploads]
+    depends_on:
+      db: { condition: service_healthy }
+      ocr: { condition: service_healthy }
+
+  frontend:
+    profiles: ["app"]
+    build: ./frontend
+    ports: ["127.0.0.1:8080:80"]
+    depends_on: [backend]
+
 volumes:
   pgdata:
+  uploads:
