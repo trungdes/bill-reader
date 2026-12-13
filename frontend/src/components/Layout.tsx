@@ -20,6 +20,9 @@ export function Layout() {
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-8 gap-y-2 px-6 py-3">
           <span className="font-bold tracking-tight">Bill Reader</span>
           <nav className="flex gap-6 text-sm font-medium">
+            <NavLink to="/dashboard" className={navClass}>
+              Dashboard
+            </NavLink>
             <NavLink to="/bills" className={navClass}>
               Bills
             </NavLink>
