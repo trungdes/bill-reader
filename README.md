@@ -183,6 +183,21 @@ npm run dev
 
 Open <http://localhost:5173>. Build and lint: `npm run build`, `npm run lint`.
 
+In development the browser only talks to Vite; Vite forwards `/api` to the backend on port 3000
+(`vite.config.ts`), so the session cookie works without CORS. Start the database, the backend
+and, for receipt reading, the OCR service first.
+
+Using the app:
+
+1. Create an account at `/register` (any email; no mail is sent).
+2. **Upload receipt**: a JPG, PNG or PDF up to 10 MB. Reading takes about 5 to 15 seconds.
+3. The draft opens; **Check and confirm** shows the photo next to the form. Values read from
+   the receipt are highlighted in yellow until you change them. Confirm to save the bill.
+4. **Add a bill by hand** works without a receipt. Confirmed bills can be edited or deleted.
+
+If the OCR service is not running, uploads are still saved as drafts marked "Text not read",
+to be filled in by hand.
+
 The frontend pins TypeScript 6.0 because `typescript-eslint` does not support TypeScript 7 yet.
 The backend uses TypeScript 7.
 
