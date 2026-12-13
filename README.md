@@ -85,6 +85,23 @@ open <http://localhost:8080>. The backend applies database migrations on every s
 Stop the app with `docker compose --profile app stop`. Plain `docker compose up -d` starts only
 the database, for the development setup below.
 
+### Demo data
+
+Fill the app with a demo account: six months of confirmed bills and two receipts waiting for
+review (synthetic receipt images, no real data).
+
+```powershell
+docker compose --profile app exec backend npm run seed:demo
+```
+
+Without Docker, run `npm run seed:demo` in `backend/`. Sign in with `demo@example.com` and the
+password `demo-password`. Running the script again resets the demo account only; other accounts
+are not touched. The password is public, so do not run it on a server other people can reach.
+
+Run it in the setup you use: the Docker and the local backend share the database but keep
+uploaded files in different places (a Docker volume and `backend/uploads/`), so demo receipt
+images created by one are not visible to the other.
+
 ## Local development
 
 ### Requirements
