@@ -4,8 +4,43 @@ A web app for digitizing receipts and invoices. Users upload a photo or PDF, OCR
 key fields (merchant, date, total, currency), the user reviews and corrects them, and confirmed
 bills appear in bill history, a spending dashboard, and CSV export.
 
-> **Status:** early development. All services start locally and respond to a health check, and
-> the backend's database schema is managed with Prisma migrations. No bill features yet.
+> **Status:** working MVP, run locally. Not deployed yet.
+
+## Features
+
+- Accounts with email and password; sessions in an httpOnly cookie.
+- Upload a JPG, PNG or PDF receipt (up to 10 MB). PaddleOCR reads it and a rule-based parser
+  suggests the shop, date, total and currency.
+- Review screen: the photo next to the form, OCR suggestions highlighted until checked. Only
+  confirmed bills count anywhere else.
+- Bills can also be entered by hand, edited and deleted. Each user sees only their own bills.
+- Bill list with search by shop name and filters for dates, category and status.
+- Dashboard: monthly totals per currency, totals per category, and the last six months.
+- CSV export of confirmed bills (opens in Excel with Vietnamese text intact).
+
+Measured OCR results and their limits are in [docs/ocr-evaluation.md](docs/ocr-evaluation.md):
+the parser found the correct total on 47 of 66 held-out receipts (71.2%); tilted photos and
+Vietnamese diacritics are the known weak spots.
+
+## API
+
+All endpoints need the session cookie, except `/api/auth/register`, `/api/auth/login` and
+`/api/categories` (the shared category list).
+
+| Method and path | Purpose |
+|---|---|
+| `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me` | Account and session |
+| `GET /api/categories` | Category list |
+| `GET /api/bills?q=&from=&to=&categoryId=&status=draft\|confirmed` | The user's bills, filtered |
+| `POST /api/bills` | Add a confirmed bill by hand |
+| `GET`, `PATCH`, `DELETE /api/bills/:id` | One bill (404 for another user's bill) |
+| `POST /api/bills/upload` | Upload a receipt; creates a draft from OCR |
+| `GET /api/bills/:id/file` | The original receipt file |
+| `POST /api/bills/:id/confirm` | Confirm a reviewed draft |
+| `GET /api/bills/export` | CSV of confirmed bills, same filters as the list |
+| `GET /api/dashboard/summary?month=YYYY-MM` | Monthly totals per currency and category, 6-month trend |
+
+Money is sent and returned as decimal strings (`"125000.50"`), never JSON numbers.
 
 ## Architecture
 
