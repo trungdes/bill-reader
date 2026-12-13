@@ -8,5 +8,5 @@
     "verbatimModuleSyntax": true,
     "allowImportingTsExtensions": true
   },
-  "include": ["src", "test", "prisma7.config.ts"]
+  "include": ["src", "test", "scripts", "prisma7.config.ts"]
 }

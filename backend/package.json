@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "node --env-file=../.env --watch src/server.ts",
     "typecheck": "tsc --noEmit",
-    "test": "node --env-file=../.env --import ./test/setup.ts --test --test-isolation=none --test-force-exit test/*.test.ts"
+    "test": "node --env-file=../.env --import ./test/setup.ts --test --test-isolation=none --test-force-exit test/*.test.ts",
+    "seed:demo": "node --env-file-if-exists=../.env scripts/seed-demo.ts"
   },
   "keywords": [],
   "author": "",
