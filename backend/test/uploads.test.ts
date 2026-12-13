@@ -225,6 +225,52 @@ describe("uploads", () => {
     assert.equal(await exportRows(), 1);
   });
 
+  test("full flow: a receipt counts only after confirm, follows edits, and disappears on delete", async () => {
+    nextReply = { status: 200, body: GOOD_OCR };
+    const user = await registerUser();
+    const monthTotal = async () => {
+      const res = await call("GET", "/api/dashboard/summary?month=2026-11", { cookie: user.cookie });
+      return res.body.totals.find((t: { currency: string }) => t.currency === "VND")?.total ?? null;
+    };
+    const exportLines = async () => {
+      const res = await fetch(`${baseUrl}/api/bills/export`, { headers: { cookie: user.cookie } });
+      return (await res.text()).trim().split("\r\n").length - 1;
+    };
+    const listed = async (status: string) =>
+      (await call("GET", `/api/bills?status=${status}`, { cookie: user.cookie })).body.length;
+
+    // 1. Upload: a draft, visible under "draft" but not counted anywhere.
+    const draft = (await upload(user.cookie, JPEG)).body;
+    assert.equal(await listed("draft"), 1);
+    assert.equal(await listed("confirmed"), 0);
+    assert.equal(await monthTotal(), null);
+    assert.equal(await exportLines(), 0);
+
+    // 2. Confirm with a corrected total: now counted with the user's value, not the OCR one.
+    const confirmed = await call("POST", `/api/bills/${draft.id}/confirm`, {
+      cookie: user.cookie,
+      body: { merchantName: "Circle K", billDate: "2026-11-20", totalAmount: "65000", currency: "VND" },
+    });
+    assert.equal(confirmed.status, 200);
+    assert.equal(await listed("draft"), 0);
+    assert.equal(await listed("confirmed"), 1);
+    assert.equal(await monthTotal(), "65000");
+    assert.equal(await exportLines(), 1);
+
+    // 3. Edit the total: the dashboard follows.
+    await call("PATCH", `/api/bills/${draft.id}`, { cookie: user.cookie, body: { totalAmount: "70000" } });
+    assert.equal(await monthTotal(), "70000");
+
+    // 4. Move it to another month: it leaves November.
+    await call("PATCH", `/api/bills/${draft.id}`, { cookie: user.cookie, body: { billDate: "2026-12-01" } });
+    assert.equal(await monthTotal(), null);
+
+    // 5. Delete: gone from the list, the export and the file store.
+    assert.equal((await call("DELETE", `/api/bills/${draft.id}`, { cookie: user.cookie })).status, 204);
+    assert.equal(await listed("confirmed"), 0);
+    assert.equal(await exportLines(), 0);
+  });
+
   test("deleting a bill deletes its file", async () => {
     nextReply = { status: 200, body: GOOD_OCR };
     const user = await registerUser();
