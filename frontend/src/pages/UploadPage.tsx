@@ -94,7 +94,8 @@ export function UploadPage() {
         }}
         onDragLeave={() => setDragging(false)}
         onDrop={handleDrop}
-        className={`mt-8 block cursor-pointer rounded-md border-2 border-dashed px-6 py-10 text-center ${
+        // The real file input is visually hidden; show its keyboard focus on the drop zone.
+        className={`mt-8 block cursor-pointer rounded-md border-2 border-dashed px-6 py-10 text-center has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-stamp ${
           dragging ? "border-stamp bg-stamp/5" : "border-line bg-white hover:border-muted"
         } ${uploading ? "pointer-events-none opacity-60" : ""}`}
       >

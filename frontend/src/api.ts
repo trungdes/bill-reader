@@ -71,11 +71,12 @@ export async function api<T>(path: string, { method, body, file }: RequestOption
 
   const data = await response.json().catch(() => null);
   if (!response.ok) {
-    throw new ApiError(
-      response.status,
-      data?.error ?? `Request failed with status ${response.status}`,
-      data?.fields ?? {},
-    );
+    // 502/503/504 with an empty body: the backend is not running or not reachable.
+    const fallback =
+      response.status >= 500
+        ? "The server is not responding. Try again in a moment."
+        : `Request failed with status ${response.status}`;
+    throw new ApiError(response.status, data?.error ?? fallback, data?.fields ?? {});
   }
   return data as T;
 }
