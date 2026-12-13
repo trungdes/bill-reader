@@ -56,6 +56,35 @@ React + TypeScript + Vite  ->  Express + TypeScript + Prisma  ->  PostgreSQL
 The frontend talks only to the Express API. The API owns authentication, validation, and
 database access, and calls the OCR service internally.
 
+## Quick start with Docker
+
+Runs the whole app (PostgreSQL, backend, OCR service, frontend) with one command. Needs only
+[Docker Desktop](https://www.docker.com/products/docker-desktop/), with about 4 GB of free disk
+space for the images (the OCR image alone is about 2.7 GB).
+
+```powershell
+Copy-Item .env.example .env   # then set your own POSTGRES_PASSWORD in .env
+```
+
+```powershell
+docker compose --profile app up --build
+```
+
+The first build takes several minutes: it installs PaddleOCR and downloads its models. Then
+open <http://localhost:8080>. The backend applies database migrations on every start.
+
+- Only the frontend is published (port 8080, localhost only). The backend and OCR service are
+  reachable only inside the Compose network; nginx forwards `/api` to the backend.
+- Uploaded receipts are kept in the `uploads` volume and the database in `pgdata`, so both
+  survive `docker compose down`. `docker compose down -v` deletes them.
+- The session cookie is not marked Secure here, because this setup uses plain HTTP. Behind HTTPS,
+  set `NODE_ENV=production` for the backend.
+- Keep special characters such as `@`, `:` or `/` out of `POSTGRES_PASSWORD`: Compose builds the
+  backend's `DATABASE_URL` from it.
+
+Stop the app with `docker compose --profile app stop`. Plain `docker compose up -d` starts only
+the database, for the development setup below.
+
 ## Local development
 
 ### Requirements
