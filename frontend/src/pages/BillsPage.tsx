@@ -1,11 +1,18 @@
-import { Link } from "react-router";
-import type { Bill } from "../api.ts";
+import type { FormEvent } from "react";
+import { Link, useSearchParams } from "react-router";
+import type { Bill, Category } from "../api.ts";
 import { BillStatus } from "../components/BillStatus.tsx";
 import { formatDate, formatMoney, isDraft } from "../format.ts";
 import { useApi } from "../useApi.ts";
 
+const FILTERS = ["q", "from", "to", "categoryId", "status"] as const;
+
 export function BillsPage() {
-  const { data: bills, error, loading } = useApi<Bill[]>("/bills");
+  // Filters live in the URL (/bills?q=pho&status=draft), so Back and shared links keep them.
+  const [params, setParams] = useSearchParams();
+  const query = params.toString();
+  const { data: bills, error, loading } = useApi<Bill[]>(`/bills${query ? `?${query}` : ""}`);
+  const filtered = query !== "";
 
   return (
     <>
@@ -21,6 +28,8 @@ export function BillsPage() {
         </div>
       </div>
 
+      <FilterBar key={query} params={params} onApply={setParams} />
+
       {loading && <p className="mt-8 text-muted">Loading your bills…</p>}
 
       {error && (
@@ -29,7 +38,16 @@ export function BillsPage() {
         </p>
       )}
 
-      {bills && bills.length === 0 && (
+      {bills && bills.length === 0 && filtered && (
+        <div className="mt-12 max-w-md">
+          <p className="text-lg font-semibold">No bills match these filters</p>
+          <button type="button" onClick={() => setParams({})} className="link mt-2">
+            Clear the filters
+          </button>
+        </div>
+      )}
+
+      {bills && bills.length === 0 && !filtered && (
         <div className="mt-12 max-w-md">
           <p className="text-lg font-semibold">No bills yet</p>
           <p className="mt-2 text-muted">
@@ -41,6 +59,78 @@ export function BillsPage() {
 
       {bills && bills.length > 0 && <BillSections bills={bills} />}
     </>
+  );
+}
+
+type FilterBarProps = {
+  params: URLSearchParams;
+  onApply: (params: URLSearchParams) => void;
+};
+
+// A plain form: the fields start from the URL, and "Filter" writes the non-empty ones back.
+// `key={query}` on the bar resets the fields whenever the URL changes (Back, Clear).
+function FilterBar({ params, onApply }: FilterBarProps) {
+  const categories = useApi<Category[]>("/categories");
+  const active = FILTERS.some((name) => params.get(name));
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const next = new URLSearchParams();
+    for (const [name, value] of new FormData(event.currentTarget)) {
+      if (typeof value === "string" && value.trim()) next.set(name, value.trim());
+    }
+    onApply(next);
+  }
+
+  const label = "block text-xs font-medium text-muted";
+  return (
+    <form
+      onSubmit={handleSubmit}
+      role="search"
+      className="mt-6 grid grid-cols-2 items-end gap-3 border-y border-line py-4 sm:grid-cols-[minmax(0,1fr)_9.5rem_9.5rem_10rem_9rem_auto]"
+    >
+      <label className={`${label} col-span-2 sm:col-span-1`}>
+        Shop
+        <input name="q" defaultValue={params.get("q") ?? ""} placeholder="Search by shop name" className="input mt-1" />
+      </label>
+      <label className={label}>
+        From
+        <input name="from" type="date" defaultValue={params.get("from") ?? ""} className="input mt-1" />
+      </label>
+      <label className={label}>
+        To
+        <input name="to" type="date" defaultValue={params.get("to") ?? ""} className="input mt-1" />
+      </label>
+      <label className={label}>
+        Category
+        <select name="categoryId" defaultValue={params.get("categoryId") ?? ""} className="input mt-1">
+          <option value="">All</option>
+          {categories.data?.map((category) => (
+            <option key={category.id} value={category.id}>
+              {category.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className={label}>
+        Status
+        <select name="status" defaultValue={params.get("status") ?? ""} className="input mt-1">
+          <option value="">All</option>
+          <option value="draft">To review</option>
+          <option value="confirmed">Confirmed</option>
+        </select>
+      </label>
+      <div className="col-span-2 flex items-center gap-4 sm:col-span-1">
+        <button type="submit" className="btn-primary">
+          Filter
+        </button>
+        {active && (
+          <button type="button" onClick={() => onApply(new URLSearchParams())} className="link text-sm">
+            Clear
+          </button>
+        )}
+      </div>
+    </form>
   );
 }
 

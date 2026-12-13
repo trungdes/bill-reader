@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router";
-import { api, ApiError, type Bill } from "../api.ts";
+import { api, ApiError, type Bill, type Category } from "../api.ts";
 import { isDraft } from "../format.ts";
 import { useApi } from "../useApi.ts";
 
@@ -9,8 +9,6 @@ import { useApi } from "../useApi.ts";
 // - new:    enter a bill by hand            (POST /api/bills)
 // - edit:   change a confirmed bill          (PATCH /api/bills/:id)
 type Mode = "review" | "new" | "edit";
-
-type Category = { id: number; name: string };
 
 const CURRENCIES = ["VND", "USD", "EUR", "IDR", "JPY", "SGD", "THB"];
 

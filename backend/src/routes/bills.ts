@@ -88,9 +88,36 @@ billsRouter.use(requireAuth);
 // Ownership rule: every query filters by `userId: req.user.id`. A bill owned by someone else
 // looks exactly like a missing bill (404), so ids of other users' bills are never confirmed.
 
+// Filters for the bill list (and later the CSV export). Every one is optional.
+const filterSchema = z.object({
+  q: z.string().trim().max(100).optional(), // part of the shop name, any case
+  from: z.iso.date("Must be a date in YYYY-MM-DD format").optional(),
+  to: z.iso.date("Must be a date in YYYY-MM-DD format").optional(),
+  categoryId: z.coerce.number().int().positive().optional(),
+  status: z.enum(["draft", "confirmed"]).optional(),
+});
+
+// The ownership condition comes first and is always there; filters only narrow it further.
+function filterWhere(userId: string, query: unknown): Prisma.BillWhereInput {
+  const { q, from, to, categoryId, status } = filterSchema.parse(query);
+  return {
+    userId,
+    ...(q && { merchantName: { contains: q, mode: "insensitive" } }),
+    ...((from || to) && {
+      billDate: {
+        ...(from && { gte: new Date(`${from}T00:00:00Z`) }),
+        ...(to && { lte: new Date(`${to}T00:00:00Z`) }), // both ends included
+      },
+    }),
+    ...(categoryId && { categoryId }),
+    ...(status === "confirmed" && { status: "CONFIRMED" }),
+    ...(status === "draft" && { status: { in: ["PROCESSING", "REVIEW_REQUIRED", "FAILED"] } }),
+  };
+}
+
 billsRouter.get("/", async (req, res) => {
   const bills = await prisma.bill.findMany({
-    where: { userId: req.user!.id },
+    where: filterWhere(req.user!.id, req.query),
     orderBy: [{ billDate: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
     include: listInclude,
   });

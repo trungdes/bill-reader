@@ -128,6 +128,41 @@ describe("bills", () => {
     );
   });
 
+  test("list filters by shop name, dates, category and status", async () => {
+    const user = await registerUser();
+    const other = await registerUser();
+    await createBill(user.cookie, { ...validBill, merchantName: "Phở Hòa", billDate: "2026-10-15", categoryId });
+    await createBill(user.cookie, { ...validBill, merchantName: "Circle K", billDate: "2026-11-01" });
+    await createBill(user.cookie, { ...validBill, merchantName: "Circle K", billDate: "2026-11-30" });
+    await createBill(other.cookie, { ...validBill, merchantName: "Circle K", billDate: "2026-11-10" });
+
+    const names = async (query: string) => {
+      const res = await call("GET", `/api/bills?${query}`, { cookie: user.cookie });
+      assert.equal(res.status, 200);
+      return res.body.map((b: { merchantName: string; billDate: string }) => `${b.merchantName} ${b.billDate}`);
+    };
+
+    // Case-insensitive, part of the name; another user's "Circle K" never appears.
+    assert.deepEqual(await names("q=circle"), ["Circle K 2026-11-30", "Circle K 2026-11-01"]);
+    // Both ends of the date range are included.
+    assert.deepEqual(await names("from=2026-11-01&to=2026-11-30"), [
+      "Circle K 2026-11-30",
+      "Circle K 2026-11-01",
+    ]);
+    assert.deepEqual(await names(`categoryId=${categoryId}`), ["Phở Hòa 2026-10-15"]);
+    assert.equal((await names("status=confirmed")).length, 3);
+    assert.equal((await names("status=draft")).length, 0);
+    assert.equal((await names("q=nothing-matches")).length, 0);
+  });
+
+  test("list rejects invalid filters with 400", async () => {
+    const user = await registerUser();
+    for (const query of ["from=2026-13-01", "status=paid", "categoryId=abc"]) {
+      const res = await call("GET", `/api/bills?${query}`, { cookie: user.cookie });
+      assert.equal(res.status, 400, query);
+    }
+  });
+
   test("items keep the order they were sent in", async () => {
     const user = await registerUser();
     // Six items: a random order would match by chance only once in 720 runs.

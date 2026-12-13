@@ -3,6 +3,8 @@
 
 export type User = { id: string; email: string; createdAt: string };
 
+export type Category = { id: number; name: string };
+
 // REVIEW_REQUIRED and FAILED bills are OCR drafts: not counted until the user confirms them.
 export type BillStatus = "PROCESSING" | "REVIEW_REQUIRED" | "CONFIRMED" | "FAILED";
 
