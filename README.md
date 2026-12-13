@@ -1,66 +1,57 @@
 # Bill Reader
 
-A web app for digitizing receipts and invoices. Users upload a photo or PDF, OCR suggests the
-key fields (merchant, date, total, currency), the user reviews and corrects them, and confirmed
-bills appear in bill history, a spending dashboard, and CSV export.
+Turn receipt photos into bill records you can trust. Upload a photo or PDF of a receipt, OCR
+suggests the shop, date, total and currency, you check and correct them, and only then does the
+bill count in your history, your spending dashboard and your CSV export.
 
-> **Status:** working MVP, run locally. Not deployed yet.
+> **Status:** working MVP that runs locally with Docker. Not deployed.
+
+| Review a receipt | Spending dashboard |
+|---|---|
+| ![Review screen: the receipt photo next to the form, OCR values highlighted in yellow](docs/screenshots/review.jpg) | ![Dashboard: monthly total, totals per category, last six months](docs/screenshots/dashboard.jpg) |
+| **Bill list with filters** | **Upload** |
+| ![Bill list: drafts to review above confirmed bills, with search and filters](docs/screenshots/bills.jpg) | ![Upload page with a selected receipt and its preview](docs/screenshots/upload.jpg) |
 
 ## Features
 
-- Accounts with email and password; sessions in an httpOnly cookie.
-- Upload a JPG, PNG or PDF receipt (up to 10 MB). PaddleOCR reads it and a rule-based parser
+- **Upload** a JPG, PNG or PDF receipt (up to 10 MB). PaddleOCR reads it and a rule-based parser
   suggests the shop, date, total and currency.
-- Review screen: the photo next to the form, OCR suggestions highlighted until checked. Only
-  confirmed bills count anywhere else.
-- Bills can also be entered by hand, edited and deleted. Each user sees only their own bills.
-- Bill list with search by shop name and filters for dates, category and status.
-- Dashboard: monthly totals per currency, totals per category, and the last six months.
-- CSV export of confirmed bills (opens in Excel with Vietnamese text intact).
+- **Review before saving.** The photo sits next to the form; values read by OCR stay highlighted
+  in yellow until you check them. An unreviewed OCR result never counts as a bill.
+- **Manual entry, edit and delete**, with line items kept in the order you enter them.
+- **Bill list** with search by shop name and filters for dates, category and status.
+- **Dashboard**: monthly totals per currency, totals per category, and the last six months.
+- **CSV export** of confirmed bills, with the same filters (opens in Excel with Vietnamese text).
+- **Accounts** with email and password. Every user sees only their own bills and files.
 
-Measured OCR results and their limits are in [docs/ocr-evaluation.md](docs/ocr-evaluation.md):
-the parser found the correct total on 47 of 66 held-out receipts (71.2%); tilted photos and
-Vietnamese diacritics are the known weak spots.
+## How it works
 
-## API
-
-All endpoints need the session cookie, except `/api/auth/register`, `/api/auth/login` and
-`/api/categories` (the shared category list).
-
-| Method and path | Purpose |
-|---|---|
-| `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me` | Account and session |
-| `GET /api/categories` | Category list |
-| `GET /api/bills?q=&from=&to=&categoryId=&status=draft\|confirmed` | The user's bills, filtered |
-| `POST /api/bills` | Add a confirmed bill by hand |
-| `GET`, `PATCH`, `DELETE /api/bills/:id` | One bill (404 for another user's bill) |
-| `POST /api/bills/upload` | Upload a receipt; creates a draft from OCR |
-| `GET /api/bills/:id/file` | The original receipt file |
-| `POST /api/bills/:id/confirm` | Confirm a reviewed draft |
-| `GET /api/bills/export` | CSV of confirmed bills, same filters as the list |
-| `GET /api/dashboard/summary?month=YYYY-MM` | Monthly totals per currency and category, 6-month trend |
-
-Money is sent and returned as decimal strings (`"125000.50"`), never JSON numbers.
-
-## Architecture
-
-```
-React + TypeScript + Vite  ->  Express + TypeScript + Prisma  ->  PostgreSQL
-        (frontend/)                    (backend/)
-                                           |
-                                           v
-                                 FastAPI OCR service
-                                    (ocr-service/)
+```mermaid
+flowchart LR
+    browser[Browser<br/>React] -->|/api| api[Express API<br/>auth, validation, ownership]
+    api --> db[(PostgreSQL)]
+    api -->|receipt file| ocr[FastAPI OCR service<br/>PaddleOCR + parser]
+    api --> files[(Uploaded files<br/>not public)]
 ```
 
-The frontend talks only to the Express API. The API owns authentication, validation, and
-database access, and calls the OCR service internally.
+1. The browser uploads the file to the Express API, which checks its type from the file content
+   and its size, and stores it outside any public folder.
+2. The API sends the file to the OCR service. The service reads the text lines and suggests
+   fields; any of them may be missing.
+3. The API saves a **draft** bill (`REVIEW_REQUIRED`). If the OCR service is down, the draft is
+   still saved (`FAILED`) and the user fills it in by hand.
+4. The user reviews the draft and confirms it (`POST /api/bills/:id/confirm`). Only `CONFIRMED`
+   bills appear in the dashboard and the export.
+
+The browser never talks to the database or the OCR service directly.
+
+**Stack:** React 19, TypeScript, Vite, Tailwind CSS, React Router · Node.js 24, Express 5,
+Prisma 7, Zod · PostgreSQL 16 · Python 3.11, FastAPI, PaddleOCR · Docker Compose.
 
 ## Quick start with Docker
 
-Runs the whole app (PostgreSQL, backend, OCR service, frontend) with one command. Needs only
-[Docker Desktop](https://www.docker.com/products/docker-desktop/), with about 4 GB of free disk
-space for the images (the OCR image alone is about 2.7 GB).
+Needs only [Docker Desktop](https://www.docker.com/products/docker-desktop/) and about 4 GB of
+free disk space (the OCR image alone is about 2.7 GB).
 
 ```powershell
 Copy-Item .env.example .env   # then set your own POSTGRES_PASSWORD in .env
@@ -70,252 +61,144 @@ Copy-Item .env.example .env   # then set your own POSTGRES_PASSWORD in .env
 docker compose --profile app up --build
 ```
 
-The first build takes several minutes: it installs PaddleOCR and downloads its models. Then
-open <http://localhost:8080>. The backend applies database migrations on every start.
+The first build takes several minutes: it installs PaddleOCR and downloads its models. Then open
+<http://localhost:8080>. The backend applies database migrations on every start.
 
-- Only the frontend is published (port 8080, localhost only). The backend and OCR service are
-  reachable only inside the Compose network; nginx forwards `/api` to the backend.
-- Uploaded receipts are kept in the `uploads` volume and the database in `pgdata`, so both
-  survive `docker compose down`. `docker compose down -v` deletes them.
-- The session cookie is not marked Secure here, because this setup uses plain HTTP. Behind HTTPS,
-  set `NODE_ENV=production` for the backend.
-- Keep special characters such as `@`, `:` or `/` out of `POSTGRES_PASSWORD`: Compose builds the
-  backend's `DATABASE_URL` from it.
-
-Stop the app with `docker compose --profile app stop`. Plain `docker compose up -d` starts only
-the database, for the development setup below.
-
-### Demo data
-
-Fill the app with a demo account: six months of confirmed bills and two receipts waiting for
-review (synthetic receipt images, no real data).
+To try the app with data, load the demo account in a second terminal:
 
 ```powershell
 docker compose --profile app exec backend npm run seed:demo
 ```
 
-Without Docker, run `npm run seed:demo` in `backend/`. Sign in with `demo@example.com` and the
-password `demo-password`. Running the script again resets the demo account only; other accounts
-are not touched. The password is public, so do not run it on a server other people can reach.
+Sign in with `demo@example.com` and the password `demo-password`. The demo account has six
+months of confirmed bills and two receipts waiting for review (synthetic images, no real data).
+Running the script again resets only the demo account. The password is public: do not run the
+script on a server other people can reach.
 
-Run it in the setup you use: the Docker and the local backend share the database but keep
-uploaded files in different places (a Docker volume and `backend/uploads/`), so demo receipt
-images created by one are not visible to the other.
+Notes on the Docker setup:
+
+- Only the frontend is published (port 8080, localhost only). The backend and the OCR service
+  are reachable only inside the Compose network; nginx forwards `/api` to the backend.
+- Uploaded receipts live in the `uploads` volume and the database in `pgdata`; both survive
+  `docker compose down`. `docker compose down -v` deletes them.
+- The session cookie is not marked Secure, because this setup uses plain HTTP. Behind HTTPS, set
+  `NODE_ENV=production` for the backend.
+- Keep `@`, `:` and `/` out of `POSTGRES_PASSWORD`: Compose builds `DATABASE_URL` from it.
+
+Stop the app with `docker compose --profile app stop`.
 
 ## Local development
 
-### Requirements
+Run each service on its own, with live reload. Needs Docker Desktop, Node.js 24+ and Python
+3.11+. Commands are for Windows PowerShell, starting in the repository root.
 
-- [Docker Desktop](https://www.docker.com/products/docker-desktop/)
-- [Node.js](https://nodejs.org/) 24 or newer
-- [Python](https://www.python.org/) 3.11 or newer
-
-Commands below are for Windows PowerShell and assume you start in the repository root.
-
-### Database setup
-
-1. Copy the example environment file and set your own password:
-
-   ```powershell
-   Copy-Item .env.example .env
-   ```
-
-   Do this before starting the database. Docker Compose reads `POSTGRES_USER`,
-   `POSTGRES_PASSWORD`, and `POSTGRES_DB` from `.env`; without it the database container
-   will not start. `.env` is ignored by Git and must never be committed.
-
-2. Start PostgreSQL:
-
-   ```powershell
-   docker compose up -d
-   ```
-
-3. Check that it is running:
-
-   ```powershell
-   docker compose ps
-   ```
-
-   The `db` service should show `Up` and port `127.0.0.1:5432->5432/tcp`. The database is bound to localhost only,
-   so other machines on your network cannot reach it.
-
-4. Test the connection (replace the user and database names with the values from your `.env`):
-
-   ```powershell
-   docker compose exec db psql -U your_user -d your_db -c "select 1"
-   ```
-
-### Backend (Express + TypeScript)
+**Database.** Create `.env` from `.env.example` with your own password, then start only
+PostgreSQL (plain `docker compose up` starts only the database):
 
 ```powershell
-cd backend
-npm install
-npm run dev
+Copy-Item .env.example .env
 ```
-
-Check: `Invoke-RestMethod http://localhost:3000/health` returns `status : ok`.
-Type check: `npm run typecheck`.
-
-#### Receipt upload
-
-`POST /api/bills/upload` takes the raw file as the request body (JPG, PNG or PDF, max 10 MB;
-the type is checked from the file content). The backend saves it in `backend/uploads/`
-(git-ignored, never served publicly), sends it to the OCR service and creates a draft bill:
-
-- `REVIEW_REQUIRED` with the suggested fields when OCR worked,
-- `FAILED` with empty fields when the OCR service is down or returns an error.
-
-The user reviews the draft and sends the corrected values to `POST /api/bills/:id/confirm`
-(same body as `POST /api/bills`); only then does the bill become `CONFIRMED`.
-`GET /api/bills/:id/file` returns the original file to its owner. Start the OCR service first
-for real suggestions.
-
-#### API tests
 
 ```powershell
-cd backend
-npm test
+docker compose up -d
 ```
 
-Tests use Node's built-in test runner and send real HTTP requests to the app. The OCR service
-is replaced by a small fake server, so it does not need to run. Tests use a separate database,
-`<POSTGRES_DB>_test` in the same PostgreSQL container: on each run it is created if missing,
-migrated, and its user data is emptied. Uploaded test files go to a temporary folder.
-Development data is never touched.
-The database container must be running.
+PostgreSQL listens on `127.0.0.1:5432`, so other machines on your network cannot reach it.
 
-#### Database migrations (Prisma)
-
-The database must be running (see [Database setup](#database-setup)). Run Prisma commands from
-inside `backend/`: `prisma7.config.ts` loads `DATABASE_URL` from the root `.env` using a path
-relative to the current folder.
+**Backend** (port 3000; `prisma migrate dev` creates the tables on the first run):
 
 ```powershell
-cd backend
-npx prisma migrate dev     # apply migrations in prisma/migrations
-npx prisma generate        # generate the Prisma Client into src/generated/prisma
+cd backend; npm install; npx prisma migrate dev; npm run dev
 ```
 
-After changing `prisma/schema.prisma`, create a new migration with a short name:
+**OCR service** (port 8000; the first start downloads the models into `%USERPROFILE%\.paddlex`):
 
 ```powershell
-npx prisma migrate dev --name describe_the_change
+cd ocr-service; python -m venv .venv; .\.venv\Scripts\Activate.ps1; pip install -r requirements.txt; fastapi dev app/main.py
 ```
 
-Migrations are committed to Git; the generated client is not. Prisma is pinned to 7.x;
-the `prisma@latest` update notice currently points to a Prisma 8 release candidate.
-
-### OCR service (FastAPI)
+**Frontend** (port 5173; Vite forwards `/api` to port 3000, so cookies work without CORS):
 
 ```powershell
-cd ocr-service
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-fastapi dev app/main.py
+cd frontend; npm install; npm run dev
 ```
 
-Check: `Invoke-RestMethod http://localhost:8000/health` returns `status : ok`.
-Interactive API docs: <http://localhost:8000/docs>.
+Open <http://localhost:5173>. `npm run seed:demo` in `backend/` loads the demo account. The
+local backend and the Docker backend share the database but store uploaded files in different
+places, so load the demo data in the setup you use.
 
-Startup takes several seconds because the PaddleOCR models are loaded once. The first run
-downloads the models (several hundred MB) into `%USERPROFILE%\.paddlex`.
+After changing `backend/prisma/schema.prisma`, create a migration from `backend/` with
+`npx prisma migrate dev --name describe_the_change`. Migrations are committed; the generated
+client (`src/generated/prisma`) is not.
 
-`POST /ocr` is internal (only the backend calls it). The request body is the raw JPG, PNG or
-PDF file (max 10 MB, PDFs: first 5 pages). The response lists the recognized lines and the
-fields suggested by the rule-based parser (`app/parser.py`); any field can be `null`:
+## Tests
 
-```json
-{
-  "pages": 1,
-  "lines": [{ "text": "60.000", "confidence": 0.9951, "page": 1, "box": [315, 579, 365, 605] }],
-  "fields": { "merchantName": "Circle K", "billDate": "2026-11-20", "totalAmount": "60000", "currency": "VND" },
-  "parseStatus": "partial"
-}
+| Where | Command | What it covers |
+|---|---|---|
+| `backend/` | `npm test` | Real HTTP requests to the API: auth, ownership (another user always gets 404), validation, money as exact decimals, uploads with a fake OCR service, OCR failure, CSV export and CSV injection, dashboard sums, and one full upload-to-delete flow. Uses a separate `<POSTGRES_DB>_test` database; development data is never touched. |
+| `ocr-service/` | `python -m pytest` | The `/ocr` endpoint (file checks, PNG, JPEG, PDF, blank image) and the field parser. |
+| `frontend/` | `npm run build`, `npm run lint` | Type check, production build and lint. |
+
+The backend tests need the database container running; the OCR tests load the models and take
+about 20 seconds.
+
+## API
+
+All endpoints need the session cookie, except `/api/auth/register`, `/api/auth/login` and
+`/api/categories`. Money is sent and returned as decimal strings (`"125000.50"`), never JSON
+numbers. Errors are JSON: `{ "error": "...", "fields": { "field": ["message"] } }`.
+
+| Method and path | Purpose |
+|---|---|
+| `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me` | Account and session |
+| `GET /api/categories` | Category list |
+| `GET /api/bills?q=&from=&to=&categoryId=&status=draft\|confirmed` | The user's bills, filtered |
+| `POST /api/bills` | Add a confirmed bill by hand |
+| `GET`, `PATCH`, `DELETE /api/bills/:id` | One bill (404 for another user's bill) |
+| `POST /api/bills/upload` | Upload a receipt (raw file as the body); creates a draft |
+| `GET /api/bills/:id/file` | The original receipt file, for its owner |
+| `POST /api/bills/:id/confirm` | Confirm a reviewed draft (same body as `POST /api/bills`) |
+| `GET /api/bills/export` | CSV of confirmed bills, same filters as the list |
+| `GET /api/dashboard/summary?month=YYYY-MM` | Totals per currency and category, 6-month trend |
+
+The OCR service has one internal endpoint, `POST /ocr` (raw file in, recognized lines and
+suggested fields out). Interactive docs: <http://localhost:8000/docs> in local development.
+
+## OCR accuracy and limitations
+
+Measured, not estimated; method and full tables in
+[docs/ocr-evaluation.md](docs/ocr-evaluation.md).
+
+- PaddleOCR was chosen over Tesseract after a comparison on 30 CORD-v2 receipts: it found the
+  printed total on 28 of 29, Tesseract on at most 12 of 29.
+- On 66 held-out receipts the parser suggested the correct total on **47 (71.2%)**; on 13 it
+  suggested nothing and on 6 a wrong value. The review step exists because of this.
+- Tilted photos are the main weakness (2 of 18 correct at 8°). Blur and low contrast cost little.
+- Vietnamese text loses many diacritics ("Tổng cộng" is read as "Tồng cng"); amounts and dates
+  are read correctly.
+
+Other known limitations: no rate limiting on sign-in, uploading the same file twice creates two
+drafts, the bill list has no pagination, upload files left behind by a crash are not cleaned up,
+and the app is not deployed.
+
+## Project structure
+
 ```
-
-`parseStatus` is `complete` (all four fields found), `partial`, or `no_text`. The fields are
-suggestions: the user reviews them before a bill is saved.
-
-Errors: `413` file too large, `415` not a JPG/PNG/PDF (checked by file content, not name),
-`422` file cannot be decoded. No text found returns `200` with an empty `lines` list.
-
-Try it with a receipt image:
-
-```powershell
-Invoke-RestMethod -Method Post -Uri http://localhost:8000/ocr -InFile .\receipt.jpg
+backend/        Express API: src/routes (auth, bills, dashboard), src/auth, prisma/ (schema,
+                migrations), scripts/seed-demo.ts, test/
+ocr-service/    FastAPI: app/ocr.py (PaddleOCR), app/parser.py (field rules), eval/, tests/
+frontend/       React app: src/pages, src/components, nginx.conf for Docker
+docs/           Database diagram, OCR evaluation, screenshots
 ```
-
-Run the tests (about 20 seconds; they load the models):
-
-```powershell
-python -m pytest
-```
-
-OCR engine choice and measured results: [docs/ocr-evaluation.md](docs/ocr-evaluation.md).
-
-### Frontend (React + Vite)
-
-```powershell
-cd frontend
-npm install
-npm run dev
-```
-
-Open <http://localhost:5173>. Build and lint: `npm run build`, `npm run lint`.
-
-In development the browser only talks to Vite; Vite forwards `/api` to the backend on port 3000
-(`vite.config.ts`), so the session cookie works without CORS. Start the database, the backend
-and, for receipt reading, the OCR service first.
-
-Using the app:
-
-1. Create an account at `/register` (any email; no mail is sent).
-2. **Upload receipt**: a JPG, PNG or PDF up to 10 MB. Reading takes about 5 to 15 seconds.
-3. The draft opens; **Check and confirm** shows the photo next to the form. Values read from
-   the receipt are highlighted in yellow until you change them. Confirm to save the bill.
-4. **Add a bill by hand** works without a receipt. Confirmed bills can be edited or deleted.
-
-If the OCR service is not running, uploads are still saved as drafts marked "Text not read",
-to be filled in by hand.
-
-The frontend pins TypeScript 6.0 because `typescript-eslint` does not support TypeScript 7 yet.
-The backend uses TypeScript 7.
-
-### Stopping
-
-Stop each dev server with `Ctrl+C`. Stop the database with:
-
-```powershell
-docker compose down
-```
-
-This removes the container but keeps the data in the `pgdata` volume.
-
-> **Warning:** `docker compose down -v` also deletes the volume and all database data.
-> Use it only when you want to reset the database from scratch.
-
-### Ports
-
-| Service           | Port | Status      |
-|-------------------|------|-------------|
-| PostgreSQL        | 5432 | available   |
-| Express API       | 3000 | `/health` only |
-| FastAPI OCR       | 8000 | `/health` only |
-| Vite dev server   | 5173 | placeholder page |
-
-If port 5432 is already used on your machine, change the left side of the mapping in
-`docker-compose.yml` (for example `"5433:5432"`) and use the same port in `DATABASE_URL`.
 
 ## Environment variables
 
-| Variable            | Used by           | Description                                   |
-|---------------------|-------------------|-----------------------------------------------|
-| `POSTGRES_USER`     | Docker Compose    | Database user created on first start          |
-| `POSTGRES_PASSWORD` | Docker Compose    | Password for that user                        |
-| `POSTGRES_DB`       | Docker Compose    | Database created on first start               |
-| `DATABASE_URL`      | Backend (Prisma)  | Connection string built from the values above; must use the real password from `.env` |
-| `OCR_SERVICE_URL`   | Backend           | Optional. Base URL of the OCR service; default `http://localhost:8000` |
+Set in `.env` (copied from `.env.example`, never committed).
 
-The three `POSTGRES_*` values only take effect the first time the volume is created. Changing
-them later does not change the existing database user or password.
+| Variable | Used by | Description |
+|---|---|---|
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | Docker Compose | Database user, password and name, applied when the `pgdata` volume is first created |
+| `DATABASE_URL` | Backend (local development) | Connection string to `localhost:5432` with the same values; Docker Compose builds its own |
+| `OCR_SERVICE_URL` | Backend | Optional. Base URL of the OCR service; default `http://localhost:8000` |
+
+The database schema is described in [docs/database.md](docs/database.md).
