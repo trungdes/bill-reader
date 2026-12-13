@@ -124,6 +124,42 @@ billsRouter.get("/", async (req, res) => {
   res.json(bills.map(toApi));
 });
 
+// One CSV cell. Spreadsheet apps treat a cell starting with = + - @ (or a tab or carriage
+// return) as a formula, which a shop name read from a receipt could abuse ("CSV injection"),
+// so such cells get a leading apostrophe. Quotes, commas and line breaks are escaped.
+function csvCell(value: string): string {
+  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+}
+
+// CSV export with the same filters as the list. Only CONFIRMED bills: drafts nobody has
+// checked are not exported as data. Must stay above the "/:id" routes.
+billsRouter.get("/export", async (req, res) => {
+  const bills = await prisma.bill.findMany({
+    where: { AND: [filterWhere(req.user!.id, req.query), { status: "CONFIRMED" }] },
+    orderBy: [{ billDate: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
+    include: { ...listInclude, _count: { select: { items: true } } },
+  });
+
+  const header = ["date", "merchant", "category", "total", "currency", "items"];
+  const rows = bills.map((bill) => [
+    bill.billDate ? bill.billDate.toISOString().slice(0, 10) : "",
+    bill.merchantName ?? "",
+    bill.category?.name ?? "",
+    bill.totalAmount?.toString() ?? "", // exact decimal string, no float conversion
+    bill.currency ?? "",
+    String(bill._count.items),
+  ]);
+  // "﻿" (byte order mark) makes Excel read the file as UTF-8, so Vietnamese text shows
+  // correctly. Lines end with \r\n, as the CSV standard (RFC 4180) says.
+  const csv = "﻿" + [header, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n") + "\r\n";
+
+  const today = new Date().toISOString().slice(0, 10);
+  res.set("Content-Type", "text/csv; charset=utf-8");
+  res.set("Content-Disposition", `attachment; filename="bills-${today}.csv"`);
+  res.send(csv);
+});
+
 billsRouter.post("/", async (req, res) => {
   const { items, ...data } = billSchema.parse(req.body);
   try {

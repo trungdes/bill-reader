@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { before, describe, test } from "node:test";
-import { call, registerUser } from "./helpers.ts";
+import { baseUrl, call, registerUser } from "./helpers.ts";
 
 const validBill = {
   merchantName: "Circle K",
@@ -18,10 +18,12 @@ async function createBill(cookie: string, body: object = validBill) {
 
 describe("bills", () => {
   let categoryId: number;
+  let categoryName: string;
 
   before(async () => {
     const categories = await call("GET", "/api/categories");
     categoryId = categories.body[0].id;
+    categoryName = categories.body[0].name;
   });
 
   test("all bill routes require login", async () => {
@@ -161,6 +163,49 @@ describe("bills", () => {
       const res = await call("GET", `/api/bills?${query}`, { cookie: user.cookie });
       assert.equal(res.status, 400, query);
     }
+  });
+
+  test("export returns the user's confirmed bills as safe CSV", async () => {
+    const user = await registerUser();
+    const other = await registerUser();
+    await createBill(user.cookie, {
+      ...validBill,
+      merchantName: "=HYPERLINK(\"http://evil.example\")",
+      billDate: "2026-11-02",
+    });
+    await createBill(user.cookie, {
+      ...validBill,
+      merchantName: 'Phở "Hòa", Pasteur',
+      billDate: "2026-11-01",
+      totalAmount: "0.1",
+      categoryId,
+    });
+    await createBill(user.cookie, { ...validBill, merchantName: "Old", billDate: "2026-09-01" });
+    await createBill(other.cookie, { ...validBill, merchantName: "Not mine", billDate: "2026-11-05" });
+
+    const res = await fetch(`${baseUrl}/api/bills/export?from=2026-11-01`, {
+      headers: { cookie: user.cookie },
+    });
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get("content-type") ?? "", /^text\/csv; charset=utf-8/);
+    assert.match(res.headers.get("content-disposition") ?? "", /^attachment; filename="bills-\d{4}-\d{2}-\d{2}\.csv"$/);
+
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    assert.deepEqual([...bytes.slice(0, 3)], [0xef, 0xbb, 0xbf]); // UTF-8 byte order mark
+    const lines = new TextDecoder().decode(bytes.slice(3)).split("\r\n");
+    assert.deepEqual(lines, [
+      "date,merchant,category,total,currency,items",
+      // Formula prefixed with ', and quoted because it contains quotes.
+      `2026-11-02,"'=HYPERLINK(""http://evil.example"")",,125000,VND,1`,
+      // Comma and quotes escaped; exact decimal "0.1", never 0.1000000001.
+      `2026-11-01,"Phở ""Hòa"", Pasteur",${categoryName},0.1,VND,1`,
+      "",
+    ]);
+  });
+
+  test("export requires login", async () => {
+    const res = await fetch(`${baseUrl}/api/bills/export`);
+    assert.equal(res.status, 401);
   });
 
   test("items keep the order they were sent in", async () => {

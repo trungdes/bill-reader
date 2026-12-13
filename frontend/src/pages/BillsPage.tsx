@@ -18,7 +18,16 @@ export function BillsPage() {
     <>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-2xl font-semibold tracking-tight">Bills</h1>
-        <div className="flex items-center gap-6">
+        <div className="flex flex-wrap items-center gap-6">
+          {/* A plain link: the browser downloads the file and sends the session cookie itself.
+              The export uses the filters shown below and leaves out drafts. */}
+          <a
+            href={`/api/bills/export${query ? `?${query}` : ""}`}
+            className="link text-sm"
+            title="Confirmed bills that match the filters"
+          >
+            Export CSV
+          </a>
           <Link to="/bills/new" className="link text-sm">
             Add a bill by hand
           </Link>

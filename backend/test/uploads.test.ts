@@ -208,6 +208,23 @@ describe("uploads", () => {
     assert.equal(res.status, 404);
   });
 
+  test("export leaves out drafts until they are confirmed", async () => {
+    nextReply = { status: 200, body: GOOD_OCR };
+    const user = await registerUser();
+    const draft = (await upload(user.cookie, JPEG)).body;
+    const exportRows = async () => {
+      const res = await fetch(`${baseUrl}/api/bills/export`, { headers: { cookie: user.cookie } });
+      return (await res.text()).trim().split("\r\n").length - 1; // minus the header
+    };
+    assert.equal(await exportRows(), 0);
+
+    await call("POST", `/api/bills/${draft.id}/confirm`, {
+      cookie: user.cookie,
+      body: { merchantName: "Circle K", billDate: "2026-11-20", totalAmount: "60000", currency: "VND" },
+    });
+    assert.equal(await exportRows(), 1);
+  });
+
   test("deleting a bill deletes its file", async () => {
     nextReply = { status: 200, body: GOOD_OCR };
     const user = await registerUser();
