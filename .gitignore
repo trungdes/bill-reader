@@ -8,3 +8,4 @@ CLAUDE.md
 PROJECT.md
 ocr-service/samples/
 backend/uploads/
+.claude/settings.local.json
