@@ -201,4 +201,9 @@ Set in `.env` (copied from `.env.example`, never committed).
 | `DATABASE_URL` | Backend (local development) | Connection string to `localhost:5432` with the same values; Docker Compose builds its own |
 | `OCR_SERVICE_URL` | Backend | Optional. Base URL of the OCR service; default `http://localhost:8000` |
 
-The database schema is described in [docs/database.md](docs/database.md).
+## Further reading
+
+- [docs/decisions.md](docs/decisions.md): the key technical decisions, why, and what they cost.
+- [docs/ocr-evaluation.md](docs/ocr-evaluation.md): OCR engine comparison and measured accuracy.
+- [docs/database.md](docs/database.md): database schema and design notes.
+- [docs/demo.md](docs/demo.md): a three-minute demo script and likely questions.
